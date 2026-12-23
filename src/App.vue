@@ -7,18 +7,22 @@
       </span>
     </div>
 
-    <!-- Question -->
-    <div class="question">
-      {{ a }} + {{ b }} = ?
-    </div>
+    <Transition name="round" mode="out-in" @after-enter="unlockRound">
+      <div :key="round" class="round-content">
+        <!-- Question -->
+        <div class="question">
+          {{ a }} + {{ b }} = ?
+        </div>
 
-    <!-- Answer Buttons -->
-    <div class="answers">
-      <button v-for="(option, i) in options" :key="i" @click="checkAnswer(option)" class="answer-button"
-        :class="buttonClass(option)" :disabled="locked">
-        {{ option }}
-      </button>
-    </div>
+        <!-- Answer Buttons -->
+        <div class="answers">
+          <button v-for="(option, i) in options" :key="i" @click="checkAnswer(option)" class="answer-button"
+            :class="buttonClass(option)" :disabled="locked">
+            {{ option }}
+          </button>
+        </div>
+      </div>
+    </Transition>
 
     <div class="stats">
       Level: {{ level }}
@@ -97,6 +101,7 @@ const streak = ref(savedProgress.streak)
 const a = ref(0)
 const b = ref(0)
 const correctAnswer = ref(0)
+const round = ref(0)
 
 const options = ref<number[]>([])
 const history = ref<boolean[]>(savedProgress.history)
@@ -146,6 +151,7 @@ function generateQuestion() {
 
   lastSelected.value = null
   wasCorrect.value = null
+  round.value++
 }
 
 function celebrate() {
@@ -208,9 +214,12 @@ function checkAnswer(selected: number) {
   else if (correct) celebrate()
 
   answerTimer = setTimeout(() => {
-    locked.value = false
     generateQuestion()
-  }, 1200)
+  }, 700)
+}
+
+function unlockRound() {
+  locked.value = false
 }
 
 function resetProgress() {
@@ -298,10 +307,28 @@ generateQuestion()
   margin: 30px 0;
 }
 
+.round-enter-active,
+.round-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.round-enter-from,
+.round-leave-to {
+  opacity: 0;
+  transform: translateY(12px) scale(0.98);
+}
+
 .stats {
   color: #999;
   margin-top: 2em;
   font-style: italic;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .round-enter-active,
+  .round-leave-active {
+    transition-duration: 0.01ms;
+  }
 }
 
 .persistence-message {
