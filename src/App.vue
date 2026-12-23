@@ -23,27 +23,104 @@
     <div class="stats">
       Level: {{ level }}
     </div>
+
+    <p v-if="persistenceError" class="persistence-message" role="status">
+      {{ persistenceError }}
+    </p>
+
+    <button class="reset-button" @click="resetProgress">Reset progress</button>
+
+    <div v-if="levelUp" class="level-up-banner" role="status" aria-live="polite">
+      <span class="level-up-sparkle" aria-hidden="true">✨</span>
+      <strong>LEVEL UP!</strong>
+      <span>You reached level {{ level }}!</span>
+      <span class="level-up-sparkle" aria-hidden="true">✨</span>
+    </div>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import confetti from 'canvas-confetti'
 
-const level = ref(1)
+const progressKey = 'sommetjes-progress'
+const persistenceError = ref('')
 
-const streak = ref(0)
+interface SavedProgress {
+  level: number
+  streak: number
+  history: boolean[]
+}
 
+function restoreProgress(): SavedProgress {
+  try {
+    const saved = localStorage.getItem(progressKey)
+    if (saved === null) return { level: 1, streak: 0, history: [] }
+
+    const progress: unknown = JSON.parse(saved)
+    if (
+      typeof progress === 'object' &&
+      progress !== null &&
+      'level' in progress &&
+      'streak' in progress &&
+      'history' in progress &&
+      typeof progress.level === 'number' &&
+      Number.isInteger(progress.level) &&
+      progress.level >= 1 &&
+      typeof progress.streak === 'number' &&
+      Number.isInteger(progress.streak) &&
+      progress.streak >= 0 &&
+      progress.streak <= 5 &&
+      Array.isArray(progress.history) &&
+      progress.history.length <= 10 &&
+      progress.history.every((item: unknown) => typeof item === 'boolean')
+    ) {
+      return {
+        level: progress.level,
+        streak: progress.streak,
+        history: progress.history
+      }
+    }
+
+    persistenceError.value = 'Saved progress was invalid, so a new game was started.'
+    return { level: 1, streak: 0, history: [] }
+  } catch (error) {
+    console.error('Could not restore saved progress.', error)
+    persistenceError.value = 'Saved progress could not be loaded, so a new game was started.'
+    return { level: 1, streak: 0, history: [] }
+  }
+}
+
+const savedProgress = restoreProgress()
+const level = ref(savedProgress.level)
+const streak = ref(savedProgress.streak)
 const a = ref(0)
 const b = ref(0)
 const correctAnswer = ref(0)
 
 const options = ref<number[]>([])
-const history = ref<boolean[]>([])
+const history = ref<boolean[]>(savedProgress.history)
 
 const locked = ref(false)
 const lastSelected = ref<number | null>(null)
 const wasCorrect = ref<boolean | null>(null)
+const levelUp = ref(false)
+let answerTimer: ReturnType<typeof setTimeout> | undefined
+let levelUpTimer: ReturnType<typeof setTimeout> | undefined
+
+watch([level, streak, history], () => {
+  try {
+    localStorage.setItem(progressKey, JSON.stringify({
+      level: level.value,
+      streak: streak.value,
+      history: history.value
+    }))
+    persistenceError.value = ''
+  } catch (error) {
+    console.error('Could not save progress.', error)
+    persistenceError.value = 'your browser storage is unavailable.'
+  }
+}, { deep: true })
 
 function randomInt(max: number): number {
   return Math.floor(Math.random() * max) + 1;
@@ -79,6 +156,33 @@ function celebrate() {
   })
 }
 
+function celebrateLevelUp() {
+  levelUp.value = true
+  confetti({
+    particleCount: 180,
+    spread: 100,
+    startVelocity: 50,
+    origin: { y: 0.6 }
+  })
+  confetti({
+    particleCount: 90,
+    spread: 120,
+    angle: 60,
+    origin: { x: 0, y: 0.65 }
+  })
+  confetti({
+    particleCount: 90,
+    spread: 120,
+    angle: 120,
+    origin: { x: 1, y: 0.65 }
+  })
+
+  if (levelUpTimer) clearTimeout(levelUpTimer)
+  levelUpTimer = setTimeout(() => {
+    levelUp.value = false
+  }, 2600)
+}
+
 function checkAnswer(selected: number) {
   if (locked.value) return
 
@@ -92,20 +196,43 @@ function checkAnswer(selected: number) {
   if (history.value.length > 10) history.value.pop()
 
   streak.value = correct ? streak.value + 1 : 0
+  let advancedLevel = false
   if (streak.value > 5) {
     level.value++
     history.value = []
     streak.value = 0
+    advancedLevel = true
   }
 
-  if (correct) {
-    celebrate()
-  }
+  if (advancedLevel) celebrateLevelUp()
+  else if (correct) celebrate()
 
-  setTimeout(() => {
+  answerTimer = setTimeout(() => {
     locked.value = false
     generateQuestion()
   }, 1200)
+}
+
+function resetProgress() {
+  if (!window.confirm('Reset your level and progress? This cannot be undone.')) return
+
+  if (answerTimer) clearTimeout(answerTimer)
+  if (levelUpTimer) clearTimeout(levelUpTimer)
+  try {
+    localStorage.removeItem(progressKey)
+    persistenceError.value = ''
+  } catch (error) {
+    console.error('Could not clear saved progress.', error)
+    persistenceError.value = 'Saved progress could not be cleared from your browser.'
+  }
+  level.value = 1
+  streak.value = 0
+  history.value = []
+  locked.value = false
+  lastSelected.value = null
+  wasCorrect.value = null
+  levelUp.value = false
+  generateQuestion()
 }
 
 const feedbackClass = computed(() => {
@@ -175,6 +302,70 @@ generateQuestion()
   color: #999;
   margin-top: 2em;
   font-style: italic;
+}
+
+.persistence-message {
+  color: #b42318;
+  font-size: 0.9rem;
+}
+
+.reset-button {
+  margin-top: 1.5rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid #aaa;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.reset-button:hover {
+  background: rgba(128, 128, 128, 0.15);
+}
+
+.level-up-banner {
+  position: fixed;
+  z-index: 2;
+  top: 18%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 1.2rem 2rem;
+  border: 4px solid #ffcc33;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #fff6b7, #ffdb65);
+  color: #713f12;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+  font-size: clamp(1.2rem, 4vw, 2rem);
+  max-width: calc(100vw - 2rem);
+  transform: translateX(-50%);
+  animation: level-up-pop 0.45s cubic-bezier(0.2, 1.5, 0.5, 1);
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.level-up-banner strong {
+  font-size: 1.4em;
+}
+
+.level-up-sparkle {
+  font-size: 1.5em;
+}
+
+@keyframes level-up-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -30px) scale(0.65);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
 }
 
 /* Answers grid */
