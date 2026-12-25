@@ -7,7 +7,7 @@
       </span>
     </div>
 
-    <Transition name="round" mode="out-in" @after-enter="unlockRound">
+    <Transition name="round" mode="out-in" @before-leave="markRoundLeaving" @after-enter="unlockRound">
       <div :key="round" class="round-content">
         <!-- Question -->
         <div class="question">
@@ -32,13 +32,13 @@
       {{ persistenceError }}
     </p>
 
-    <button class="reset-button" @click="resetProgress">Reset progress</button>
+    <button class="reset-button" @click="resetProgress">Start opnieuw</button>
 
     <div v-if="levelUp" class="level-up-banner" role="status" aria-live="polite">
-      <span class="level-up-sparkle" aria-hidden="true">✨</span>
+      <span class="level-up-sparkle" aria-hidden="true">✨🦄</span>
       <strong>LEVEL UP!</strong>
-      <span>You reached level {{ level }}!</span>
-      <span class="level-up-sparkle" aria-hidden="true">✨</span>
+      <span>Level {{ level }}!</span>
+      <span class="level-up-sparkle" aria-hidden="true">🦄✨</span>
     </div>
   </div>
 </template>
@@ -222,8 +222,12 @@ function unlockRound() {
   locked.value = false
 }
 
+function markRoundLeaving(element: Element) {
+  element.classList.add('round-leaving')
+}
+
 function resetProgress() {
-  if (!window.confirm('Reset your level and progress? This cannot be undone.')) return
+  if (!window.confirm('Echt weer op level 1 beginnen?')) return
 
   if (answerTimer) clearTimeout(answerTimer)
   if (levelUpTimer) clearTimeout(levelUpTimer)
@@ -251,7 +255,7 @@ const feedbackClass = computed(() => {
 })
 
 function buttonClass(option: number) {
-  if (!locked.value) return ''
+  if (!locked.value || lastSelected.value === null) return ''
 
   if (option === correctAnswer.value) return 'highlight-correct'
 
@@ -316,6 +320,15 @@ generateQuestion()
 .round-leave-to {
   opacity: 0;
   transform: translateY(12px) scale(0.98);
+}
+
+.round-leaving .highlight-correct,
+.round-leaving .highlight-wrong {
+  background-color: #f0f0f0 !important;
+  color: inherit;
+  transform: none;
+  animation: none;
+  transition: none;
 }
 
 .stats {
